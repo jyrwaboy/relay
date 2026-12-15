@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "infisical run -- tsx watch src/server.ts",
-    "build": "infisical run --env=prod -- tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "infisical run --env=prod -- node dist/server.js",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",

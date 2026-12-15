@@ -49,8 +49,13 @@ export const forwardRequest: RequestHandler = async (req, res) => {
   upstream.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "set-cookie") res.setHeader(key, value);
   });
-  const getSetCookie = (upstream.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
-  const cookies = typeof getSetCookie === "function" ? getSetCookie.call(upstream.headers) : [];
+  const getSetCookie = (
+    upstream.headers as unknown as { getSetCookie?: () => string[] }
+  ).getSetCookie;
+  const cookies =
+    typeof getSetCookie === "function"
+      ? getSetCookie.call(upstream.headers)
+      : [];
   if (cookies.length > 0) res.setHeader("set-cookie", cookies);
   if (!upstream.body) {
     res.end();

@@ -4,7 +4,7 @@
 ### Encrypt helper
 # -------------- Pre Script -------------------------
 
-POST {{baseUrl}}/api/cpps/encrypt
+POST http://localhost:3000/api/echo
 
 {
   "message":"Success",

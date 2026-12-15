@@ -87,7 +87,10 @@ export async function getTarget(alias: string): Promise<string | undefined> {
  */
 export async function listTargets(): Promise<HopTarget[]> {
   const registry = await loadRegistry();
-  return Object.entries(registry).map(([alias, baseUrl]) => ({ alias, baseUrl }));
+  return Object.entries(registry).map(([alias, baseUrl]) => ({
+    alias,
+    baseUrl,
+  }));
 }
 
 /**

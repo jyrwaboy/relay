@@ -9,7 +9,8 @@ import { normalizeUnknownError } from "@/src/shared/errors/normalize-error/norma
 
 /** Maps body-parser errors (`entity.parse.failed`, `entity.too.large`) to typed errors. */
 function fromBodyParser(error: unknown): AppError | undefined {
-  if (typeof error !== "object" || error === null || !("type" in error)) return undefined;
+  if (typeof error !== "object" || error === null || !("type" in error))
+    return undefined;
   const type = (error as { type?: unknown }).type;
   if (type === "entity.parse.failed") return new InvalidJsonError();
   if (type === "entity.too.large") return new PayloadTooLargeError();
