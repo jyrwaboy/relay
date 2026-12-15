@@ -1,26 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# test-http
 
-## Getting Started
+Small Express 5 mock server for testing HTTP clients. It exposes a mock registry (`/api/echo`), a request-payload capture store, a log sink, a simple alias reverse proxy (`/api/hop`), and a health probe.
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm dev          # tsx watch src/server.ts
+pnpm build        # tsc + tsc-alias -> dist/
+pnpm start        # node dist/server.js
+pnpm test         # vitest
+pnpm typecheck
+pnpm lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Server listens on `PORT` (default `3000`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Routes
+
+| Method(s) | Path | Description |
+|---|---|---|
+| GET | `/` | Service identity |
+| GET | `/api/health` | Liveness probe (`status`, `uptime`, `timestamp`) |
+| POST | `/api/echo` | Register a mock `{ url?, data, status_code? }`; echoes `data` |
+| GET / DELETE | `/api/echo` | List / clear mock registry |
+| GET / DELETE | `/api/echo/payload` | List / clear captured payloads |
+| ANY | `/api/echo/*` | Look up mock by path; `?write=true` captures the request body |
+| POST / GET / DELETE | `/api/logs` | Ingest / list (filterable) / clear log entries |
+| GET / POST | `/api/hop-targets` | List / register proxy targets `{ alias, baseUrl }` |
+| DELETE | `/api/hop-targets/:alias` | Remove a proxy target |
+| ANY + OPTIONS | `/api/hop/:alias/*` | Forward request to the registered target (streamed) |
+
+Errors use `{ error, message, success: false }` with the real HTTP status.
+
+## Environment
+
+Copy `.env.sample` to `.env` as needed.
+
+| Name | Purpose |
+|---|---|
+| `PORT` | Listen port (default `3000`) |
+| `NODE_ENV` | `development` / `production` / `test` |
+| `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_BUCKET` | Optional. In production, when all three are set, JSON stores use Supabase Storage; otherwise local files under `data/` |
+| `LOGS_DATA_DIR` | Override logs JSON dir (default `data/logs`) |
+| `PAYLOAD_DATA_DIR` | Override echo payload JSON dir |
+| `ECHO_REGISTRY_FILE` | Override echo registry dir |
+| `HOP_DATA_DIR` | Override hop registry dir |
 
 ## Docker
-
-Copy the sample environment file, then build and start the app:
 
 ```bash
 cp .env.sample .env
@@ -28,28 +55,4 @@ docker compose up -d --build
 curl http://localhost:3000/api/health
 ```
 
-The image uses Next.js standalone output, so only the built server and its
-traced dependencies ship. `.env` is loaded at runtime (never baked into the
-image); set all five `SUPABASE_S3_*` variables or none — a partial set fails
-fast. Local JSON stores live on the `app-data` volume, so
-`docker compose down` keeps them (`down -v` deletes them). Publish with
-`docker compose push` after building; the image is built for `linux/amd64`
-(required by most hosting platforms), and `IMAGE_TAG` overrides the default
-`latest` tag.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The image runs `node dist/server.js` as a non-root user and stores JSON data in the `app-data` volume (`/app/data`). `docker compose down -v` removes stored data.
