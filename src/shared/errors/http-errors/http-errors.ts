@@ -78,6 +78,13 @@ export class TooManyRequestsError extends AppError {
   }
 }
 
+/** Error when an upstream server is unreachable, timed out, or sent an invalid response (502). */
+export class BadGatewayError extends AppError {
+  constructor(message = 'Bad gateway', details?: unknown) {
+    super('BAD_GATEWAY', message, 502, details);
+  }
+}
+
 /**
  * Error for payment-related failures.
  *
