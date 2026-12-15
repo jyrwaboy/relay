@@ -12,12 +12,21 @@ import {
   list,
   remove,
 } from "@/src/modules/hop/controller";
+import { hopeAuthMiddleware } from "./middleware";
 
 /** Proxy-target management routes mounted at `/api/hop-targets`. */
 export const hopTargetsRouter: Router = Router();
-hopTargetsRouter.get("/", list);
-hopTargetsRouter.post("/", validateBody(HopTargetSchema), create);
-hopTargetsRouter.delete("/:alias", remove);
+
+hopTargetsRouter.get("/", hopeAuthMiddleware, list);
+
+hopTargetsRouter.post(
+  "/",
+  hopeAuthMiddleware,
+  validateBody(HopTargetSchema),
+  create,
+);
+
+hopTargetsRouter.delete("/:alias", hopeAuthMiddleware, remove);
 
 /** Alias reverse-proxy routes mounted at `/api/hop`. */
 export const hopRouter: Router = Router();
