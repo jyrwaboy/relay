@@ -16,7 +16,7 @@ export function createApp(): Express {
 
   app.use(cors());
 
-  // Streaming proxy must run before body parsing.
+  // Mounted here (not in routes) so the streaming proxy runs before body parsing.
   app.use("/api/hop", hopRouter);
 
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
