@@ -1,0 +1,29 @@
+@baseUrl=http://192.168.1.9:3000
+
+### Register a target
+POST {{baseUrl}}/api/hop-targets
+Content-Type: application/json
+
+{
+  "alias": "mock",
+  "baseUrl": "https://mock.example.com"
+}
+
+### List targets
+GET {{baseUrl}}/api/hop-targets
+
+### Forward a GET (path + query preserved)
+GET {{baseUrl}}/api/hop/mock/api/users?page=2
+
+### Forward a POST with a JSON body
+POST {{baseUrl}}/api/hop/mock/api/users
+Content-Type: application/json
+Authorization: Bearer example-token
+
+{
+  "name": "John",
+  "email": "john@example.com"
+}
+
+### Remove a target
+DELETE {{baseUrl}}/api/hop-targets/mock
