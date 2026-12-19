@@ -6,10 +6,11 @@ Small Express 5 mock server for testing HTTP clients. It exposes a mock registry
 
 ```bash
 pnpm install
+pnpm db:migrate   # apply migrations to DATABASE_URL (Supabase dev database)
 pnpm dev          # tsx watch src/server.ts
 pnpm build        # tsc + tsc-alias -> dist/
 pnpm start        # node dist/server.js
-pnpm test         # vitest
+pnpm test         # vitest (deferred test pass; file-store tests pending)
 pnpm typecheck
 pnpm lint
 ```
@@ -41,18 +42,10 @@ Copy `.env.sample` to `.env` as needed.
 |---|---|
 | `PORT` | Listen port (default `3000`) |
 | `NODE_ENV` | `development` / `production` / `test` |
-| `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_BUCKET` | Optional. In production, when all three are set, JSON stores use Supabase Storage; otherwise local files under `data/` |
-| `LOGS_DATA_DIR` | Override logs JSON dir (default `data/logs`) |
-| `PAYLOAD_DATA_DIR` | Override echo payload JSON dir |
-| `ECHO_REGISTRY_FILE` | Override echo registry dir |
-| `HOP_DATA_DIR` | Override hop registry dir |
+| `DATABASE_URL` | Required Supabase Postgres connection string (direct/session mode, port 5432); used by the app and `prisma migrate` |
+
+Prisma CLI commands auto-load `prisma.config.ts` at the repo root, which reads `.env` via `dotenv` and points at `src/shared/database/prisma/schema.prisma`; `pnpm dev`/`pnpm start` read `DATABASE_URL` from the process environment (Infisical locally, `.env`/platform env in Docker and production).
 
 ## Docker
 
-```bash
-cp .env.sample .env
-docker compose up -d --build
-curl http://localhost:3000/api/health
-```
-
-The image runs `node dist/server.js` as a non-root user and stores JSON data in the `app-data` volume (`/app/data`). `docker compose down -v` removes stored data.
+The image applies migrations (`prisma migrate deploy`) on startup, then runs `node dist/server.js` as a non-root user. `DATABASE_URL` comes from `.env`/platform environment and points at Supabase Postgres. There is no database container or local data volume.
