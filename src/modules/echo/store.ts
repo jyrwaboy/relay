@@ -1,12 +1,6 @@
-import path from "node:path";
-
+import { Prisma } from "@/src/shared/database/prisma/generated/client";
 import type { EchoEntry, EchoRegistry } from "@/src/modules/echo/types";
-import {
-  deleteJson,
-  enqueueWrite,
-  readJson,
-  writeJson,
-} from "@/src/shared/lib/storage/json-store";
+import { prisma } from "@/src/shared/database/prisma/client";
 
 /**
  * Reserved registry key for the fallback entry registered without a `url`.
@@ -16,105 +10,72 @@ import {
  */
 export const DEFAULT_ENTRY_KEY = "*";
 
-/** File name of the local registry document. */
-const REGISTRY_FILE = "registry.json";
-
-/** Object key of the registry document inside the storage bucket. */
-const REGISTRY_OBJECT_KEY = "echo/registry.json";
-
-/**
- * Resolves the local JSON file that persists the registry.
- *
- * Honors `ECHO_REGISTRY_FILE` when set; otherwise defaults to
- * `data/echo/registry.json` under the current working directory. Resolved
- * lazily on each call so tests can repoint it via the environment.
- */
-function registryFilePath(): string {
-  const override = process.env.ECHO_REGISTRY_FILE;
-
-  if (override) {
-    return path.join(override, REGISTRY_FILE);
-  }
-  return path.join(process.cwd(), "data", "echo", REGISTRY_FILE);
+/** Maps a persisted row to the public entry shape. */
+function toEntry(row: {
+  data: Prisma.JsonValue;
+  statusCode: number | null;
+}): EchoEntry {
+  return row.statusCode === null
+    ? { data: row.data }
+    : { data: row.data, status_code: row.statusCode };
 }
 
-/**
- * Reads and parses the registry from S3 or the local file.
- *
- * A missing store yields `{}`; unparseable JSON logs a warning and also yields
- * `{}`. Configuration and I/O errors propagate.
- *
- * @returns The parsed registry, or `{}` when absent or unparseable.
- */
-async function loadRegistry(): Promise<EchoRegistry> {
-  const filePath = registryFilePath();
-  let parsed: unknown;
-
-  try {
-    parsed = await readJson<unknown>(filePath, REGISTRY_OBJECT_KEY);
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      console.warn(`[echo] Ignoring corrupt registry file at ${filePath}`);
-      return {};
-    }
-    throw error;
-  }
-
-  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-    return parsed as EchoRegistry;
-  }
-  return {};
+/** Converts arbitrary entry data to Prisma Json input (null/undefined → JSON null). */
+function toJsonData(
+  data: unknown,
+): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+  return data === null || data === undefined
+    ? Prisma.JsonNull
+    : (data as Prisma.InputJsonValue);
 }
 
 /**
  * Returns the entry registered for a URL, or `undefined` when none exists.
  *
- * Reads through to storage on every call, so entries written by another
- * instance are visible.
+ * Reads straight from Postgres on every call.
  *
  * @param url - Normalized registry key (e.g. `/articles/1`).
  * @returns The stored entry, or `undefined` when none is registered.
  */
 export async function getEntry(url: string): Promise<EchoEntry | undefined> {
-  return (await loadRegistry())[url];
+  const row = await prisma.echoEntry.findUnique({ where: { key: url } });
+  return row === null ? undefined : toEntry(row);
 }
 
 /**
- * Registers (or replaces) the entry for a URL and persists the whole registry.
+ * Registers (or replaces) the entry for a URL and persists it.
  *
- * Last write per URL wins. Concurrent calls in this process are serialized, so
- * each read-modify-write cycle observes its predecessor's result.
+ * Upsert by key: last write per URL wins, and replacing an entry resets a
+ * previously set `status_code` when the new entry omits it (`null` → default
+ * 200 on lookup).
  *
  * @param url - Normalized registry key (e.g. `/articles/1`).
  * @param entry - The mock data and optional status code to store.
  */
 export async function setEntry(url: string, entry: EchoEntry): Promise<void> {
-  const filePath = registryFilePath();
+  const data = toJsonData(entry.data);
+  const statusCode = entry.status_code ?? null;
 
-  await enqueueWrite(async () => {
-    const registry = await loadRegistry();
-    registry[url] = entry;
-    await writeJson(filePath, REGISTRY_OBJECT_KEY, registry);
+  await prisma.echoEntry.upsert({
+    where: { key: url },
+    create: { key: url, data, statusCode },
+    update: { data, statusCode },
   });
 }
 
 /**
  * Returns all registered entries keyed by their normalized URL.
  *
- * @returns A fresh registry record read from persistent storage.
+ * @returns A fresh registry record read from Postgres; `{}` when empty.
  */
 export async function getAllEntries(): Promise<EchoRegistry> {
-  return loadRegistry();
+  const rows = await prisma.echoEntry.findMany();
+  return Object.fromEntries(rows.map((row) => [row.key, toEntry(row)]));
 }
 
 /**
- * Clears the registry by deleting the persisted document. Deleting an already
- * absent document is not an error.
+ * Clears the registry. Deleting an empty registry is not an error.
  */
 export async function resetStore(): Promise<void> {
-  // Queued so a concurrent `setEntry` cannot land after the delete and
-  // resurrect entries the clear already reported as removed.
-  await enqueueWrite(async () => {
-    await deleteJson(registryFilePath(), REGISTRY_OBJECT_KEY);
-  });
+  await prisma.echoEntry.deleteMany();
 }
