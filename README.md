@@ -48,4 +48,10 @@ Prisma CLI commands auto-load `prisma.config.ts` at the repo root, which reads `
 
 ## Docker
 
+```bash
+cp .env.sample .env
+docker compose up -d --build
+curl http://localhost:3000/api/health
+```
+
 The image applies migrations (`prisma migrate deploy`) on startup, then runs `node dist/server.js` as a non-root user. `DATABASE_URL` comes from `.env`/platform environment and points at Supabase Postgres. There is no database container or local data volume.

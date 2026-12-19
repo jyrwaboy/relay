@@ -18,9 +18,9 @@ const isJwtError = (error: unknown): error is errors.JWTClaimValidationFailed =>
 /**
  * Converts an unknown error into a typed {@link AppError}.
  *
- * Handles JWT, Zod, and generic errors. In production the
- * original error message is hidden behind a generic "Internal Server Error"
- * to avoid leaking internals to the client.
+ * Handles JWT, Zod, HTTP (Unauthorized/NotFound/Payment/Validation), AppError,
+ * and generic errors. In production the original error message is hidden behind
+ * a generic "Internal Server Error" to avoid leaking internals to the client.
  *
  * @param error - The error to normalise (caught in a try/catch).
  * @returns A typed AppError with the appropriate status code and message.
