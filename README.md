@@ -44,6 +44,8 @@ Copy `.env.sample` to `.env` as needed.
 | `NODE_ENV` | `development` / `production` / `test` |
 | `DATABASE_URL` | Required Supabase Postgres connection string (direct/session mode, port 5432); used by the app and `prisma migrate` |
 
+Use a direct/session connection (port 5432), not the Supabase transaction pooler: `prisma migrate deploy` and the log-cap advisory lock need a session-scoped connection and break in transaction mode.
+
 Prisma CLI commands auto-load `prisma.config.ts` at the repo root, which reads `.env` via `dotenv` and points at `src/shared/database/prisma/schema.prisma`; `pnpm dev`/`pnpm start` read `DATABASE_URL` from the process environment (Infisical locally, `.env`/platform env in Docker and production).
 
 ## Docker
