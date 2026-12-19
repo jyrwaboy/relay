@@ -1,0 +1,36 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "./generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model EchoEntry {
+  key        String  @id
+  data       Json
+  statusCode Int?
+}
+
+model Payload {
+  key  String @id
+  data Json
+}
+
+model LogEntry {
+  id        Int    @id @default(autoincrement())
+  app       String
+  type      String
+  message   String
+  content   Json?
+  timestamp String
+  sizeBytes Int
+}
+
+model HopTarget {
+  id      Int    @id @default(autoincrement())
+  alias   String @unique
+  baseUrl String
+}

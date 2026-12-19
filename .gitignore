@@ -43,6 +43,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated prisma client (recreated by `prisma generate` on install)
+src/shared/database/prisma/generated/
+
 .superpowers/
 
 # local worktrees
