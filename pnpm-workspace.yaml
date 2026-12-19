@@ -6,3 +6,6 @@ allowBuilds:
   tree-sitter: true
   tree-sitter-json: true
   unrs-resolver: true
+
+overrides:
+  effect: 3.22.1
