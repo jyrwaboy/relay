@@ -1,12 +1,6 @@
-import path from "node:path";
-
+import { Prisma } from "@/src/shared/database/prisma/generated/client";
 import type { PayloadRegistry } from "@/src/modules/echo/types";
-import {
-  deleteJson,
-  enqueueWrite,
-  readJson,
-  writeJson,
-} from "@/src/shared/lib/storage/json-store";
+import { prisma } from "@/src/shared/database/prisma/client";
 
 /**
  * Route prefix stripped from captured payload keys so a request path and the
@@ -14,22 +8,12 @@ import {
  */
 const ECHO_PREFIX = "/api/echo";
 
-/** File name of the JSON document that persists captured payloads. */
-const PAYLOAD_FILE = "payload.json";
-
-/** Object key of the payload document inside the storage bucket. */
-const PAYLOAD_OBJECT_KEY = "echo/payload.json";
-
 /**
  * Normalizes a captured request path into a payload registry key.
  *
- * Mirrors `normalizeUrl()` in `./echo` so that this service and the mock
- * registry agree on the key for the same request:
- * `/api/echo/facial_registration` and `/facial_registration` both resolve to
- * `/facial_registration`. Strips the `/api/echo` route prefix, ensures a
- * leading `/`, and strips trailing slashes so `"/facial_registration"` and
- * `"/facial_registration/"` are one key. An empty or slash-only input
- * yields `/`.
+ * Strips the `/api/echo` route prefix, ensures a leading `/`, and strips
+ * trailing slashes so `"/facial_registration"` and `"/facial_registration/"`
+ * are one key. An empty or slash-only input yields `/`.
  *
  * @param url - Raw request path or registered slug.
  * @returns The normalized payload key (e.g. `/facial_registration`).
@@ -50,169 +34,95 @@ export function normalizePayloadKey(url: string): string {
   return withSlash.replace(/\/+$/, "") || "/";
 }
 
-/**
- * Resolves the JSON file that persists captured payloads.
- *
- * Honors `PAYLOAD_DATA_DIR` first, then `ECHO_REGISTRY_FILE`, and otherwise
- * defaults to `data/echo/payload.json` under the current working directory.
- * Resolved lazily on each call — never cached at module scope — so callers
- * (e.g. tests or a fresh server session) can repoint it via the environment
- * after this module has already been imported.
- *
- * @returns The absolute path of the payload JSON file.
- */
-export function payloadFilePath(): string {
-  const dataDir = process.env.PAYLOAD_DATA_DIR;
-  if (dataDir) {
-    // The path is env-overridable, so Turbopack's trace analysis cannot
-    // statically scope it; the default below is already scoped to the project
-    // `data/` dir, so opt out of whole-project tracing here.
-    return path.join(dataDir, PAYLOAD_FILE);
-  }
-
-  const registryDir = process.env.ECHO_REGISTRY_FILE;
-  if (registryDir) {
-    // The path is env-overridable, so Turbopack's trace analysis cannot
-    // statically scope it; the default below is already scoped to the project
-    // `data/` dir, so opt out of whole-project tracing here.
-    return path.join(registryDir, PAYLOAD_FILE);
-  }
-
-  // Statically scoped under the project `data/` dir so Turbopack's trace
-  // analysis does not pull the whole project into the server bundle.
-  return path.join(process.cwd(), "data", "echo", PAYLOAD_FILE);
+/** Converts an arbitrary JSON value to Prisma Json input, mapping null/undefined to JSON null. */
+function toJsonData(
+  value: unknown,
+): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+  return value === null || value === undefined
+    ? Prisma.JsonNull
+    : (value as Prisma.InputJsonValue);
 }
 
 /**
- * Reads and parses the persisted payload document from S3 or the local file.
+ * Upserts a captured payload under its normalized key.
  *
- * A missing document yields an empty registry; unparseable JSON logs a warning
- * and also yields an empty registry. Configuration and I/O errors propagate.
+ * A repeat request to the same path replaces its payload; other keys are
+ * untouched. A `null` value is stored as JSON null so reads distinguish it from
+ * an absent key. Throws on database failure.
  *
- * @param filePath - Local path of the payload JSON file.
- * @returns The parsed registry, or `{}` when absent or unparseable.
- */
-async function loadFromFile(filePath: string): Promise<PayloadRegistry> {
-  let parsed: unknown;
-  try {
-    parsed = await readJson<unknown>(filePath, PAYLOAD_OBJECT_KEY);
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      console.warn(`[echo] Ignoring corrupt payload file at ${filePath}`);
-      return {};
-    }
-    throw error;
-  }
-
-  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-    return parsed as PayloadRegistry;
-  }
-  return {};
-}
-
-/**
- * Upserts a captured payload under its normalized key and persists the store.
- *
- * Reads the existing registry, merges this value in, and rewrites the document,
- * so a repeat request to the same path replaces its payload while every other
- * key is preserved. Storage is Supabase S3 in production when configured, and
- * the local `payload.json` file otherwise. An unparseable existing document is
- * warned about and treated as empty rather than raising.
- *
- * Concurrent calls are serialized within the process, so captures racing for
- * the store each observe their predecessors and none is silently dropped.
- *
- * @param url - Request path or slug to key the payload by. Defaults to `/`.
  * @param value - The captured payload, stored verbatim.
+ * @param url - Request path or slug to key the payload by. Defaults to `/`.
  */
 export async function writePayload(
   value: unknown,
   url: string = "/",
 ): Promise<void> {
-  const filePath = payloadFilePath();
   const key = normalizePayloadKey(url);
+  const data = toJsonData(value);
 
-  return enqueueWrite(async () => {
-    const registry = await loadFromFile(filePath);
-    registry[key] = value;
-    await writeJson(filePath, PAYLOAD_OBJECT_KEY, registry);
+  await prisma.payload.upsert({
+    where: { key },
+    create: { key, data },
+    update: { data },
   });
 }
 
 /**
  * Returns every captured payload keyed by its normalized request path.
  *
- * Reads straight from disk on each call rather than serving an in-memory
- * cache, so a write, delete, or clear in the same process is immediately
- * visible. A missing or corrupt file yields `{}`. Never throws.
- *
- * @returns The full payload registry, or `{}` when absent or unparseable.
+ * Reads straight from Postgres on each call. Returns `{}` when nothing is
+ * stored. Throws on database failure.
  */
 export async function readPayloads(): Promise<PayloadRegistry> {
-  return loadFromFile(payloadFilePath());
+  const rows = await prisma.payload.findMany();
+  return Object.fromEntries(rows.map((row) => [row.key, row.data]));
 }
 
 /**
  * Returns the payload captured for a single key, or `undefined` when absent.
  *
  * The stored value is returned verbatim, so a captured `null` comes back as
- * `null` and is distinguishable from an absent key, which yields `undefined`.
- * Callers can therefore test presence with `=== undefined`. Use
- * `readPayloads` to read the whole store in one call.
+ * `null`, distinguishable from an absent key (`undefined`). The key is
+ * normalized before lookup.
  *
- * @param key - Request path or slug to look up. Normalized before lookup.
- * @returns The stored payload, or `undefined` when the key is not present.
+ * @param key - Request path or slug to look up.
+ * @returns The stored payload, or `undefined` when absent.
  */
 export async function getPayload(key: string): Promise<unknown | undefined> {
-  const registry = await readPayloads();
-
-  return registry[normalizePayloadKey(key)];
+  const row = await prisma.payload.findUnique({
+    where: { key: normalizePayloadKey(key) },
+  });
+  return row === null ? undefined : row.data;
 }
 
 /**
- * Removes a single captured payload and persists the result.
+ * Removes a single captured payload.
  *
- * A missing key is a no-op rather than an error: the store is left untouched
- * and `false` is returned without writing, which keeps repeated deletes safe.
+ * A missing key is a no-op returning `false`. The key is normalized before
+ * deletion.
  *
- * @param key - Request path or slug to remove. Normalized before deletion.
- * @returns `true` when the key existed and was removed, `false` otherwise.
+ * @param key - Request path or slug to remove.
+ * @returns `true` when a row existed and was removed, `false` otherwise.
  */
 export async function deletePayload(key: string): Promise<boolean> {
-  const filePath = payloadFilePath();
-  const registry = await loadFromFile(filePath);
-  const normalized = normalizePayloadKey(key);
-
-  if (!Object.hasOwn(registry, normalized)) {
-    return false;
-  }
-
-  delete registry[normalized];
-  await writeJson(filePath, PAYLOAD_OBJECT_KEY, registry);
-
-  return true;
+  const { count } = await prisma.payload.deleteMany({
+    where: { key: normalizePayloadKey(key) },
+  });
+  return count > 0;
 }
 
 /**
- * Clears every captured payload by removing the persisted document.
+ * Clears every captured payload and returns how many rows existed before.
  *
- * Counts the keys *before* clearing so callers can report how many were
- * dropped. Clearing an already empty store is not an error: it returns `0` and
- * throws nothing, which makes the call idempotent and safe to repeat in
- * setup/teardown scripts. An absent or unremovable document is non-fatal.
+ * Idempotent: clearing an empty store returns `0` without throwing. Count and
+ * delete run in one transaction.
  *
- * @returns The number of keys that existed immediately before the clear.
+ * @returns The number of payloads removed.
  */
 export async function clearPayloads(): Promise<number> {
-  const filePath = payloadFilePath();
-
-  return enqueueWrite(async () => {
-    const cleared = Object.keys(await loadFromFile(filePath)).length;
-    try {
-      await deleteJson(filePath, PAYLOAD_OBJECT_KEY);
-    } catch {
-      // Best effort — an absent or unremovable document is a non-fatal condition.
-    }
-    return cleared;
-  });
+  const [cleared] = await prisma.$transaction([
+    prisma.payload.count(),
+    prisma.payload.deleteMany(),
+  ]);
+  return cleared;
 }
