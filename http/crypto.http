@@ -1,0 +1,89 @@
+@baseUrl=http://localhost:3000
+@aesKeyHex=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+@aesKeyBase64=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+@fernetKey=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+
+### AES-256-GCM — encrypt
+POST {{baseUrl}}/api/crypto/encrypt
+Content-Type: application/json
+
+{
+  "algorithm": "aes-256-gcm",
+  "data": "hello world",
+  "key": "{{aesKeyHex}}"
+}
+
+### AES-256-GCM — decrypt (paste result from encrypt as data)
+POST {{baseUrl}}/api/crypto/decrypt
+Content-Type: application/json
+
+{
+  "algorithm": "aes-256-gcm",
+  "data": "<paste-result-here>",
+  "key": "{{aesKeyHex}}"
+}
+
+### AES-256-CBC — encrypt (base64 key also accepted)
+POST {{baseUrl}}/api/crypto/encrypt
+Content-Type: application/json
+
+{
+  "algorithm": "aes-256-cbc",
+  "data": "hello world",
+  "key": "{{aesKeyBase64}}"
+}
+
+### AES-256-CBC — decrypt
+POST {{baseUrl}}/api/crypto/decrypt
+Content-Type: application/json
+
+{
+  "algorithm": "aes-256-cbc",
+  "data": "<paste-result-here>",
+  "key": "{{aesKeyBase64}}"
+}
+
+### Fernet — encrypt
+# key must be a url-safe base64 32-byte Fernet key
+POST {{baseUrl}}/api/crypto/encrypt
+Content-Type: application/json
+
+{
+  "algorithm": "fernet",
+  "data": "hello world",
+  "key": "{{fernetKey}}"
+}
+
+### Fernet — decrypt
+POST {{baseUrl}}/api/crypto/decrypt
+Content-Type: application/json
+
+{
+  "algorithm": "fernet",
+  "data": "<paste-token-here>",
+  "key": "{{fernetKey}}"
+}
+
+### PEM (RSA-OAEP-SHA256) — encrypt with public key
+# Generate keys:
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private.pem
+#   openssl pkey -in private.pem -pubout -out public.pem
+# JSON requires newlines as \n inside the string.
+POST {{baseUrl}}/api/crypto/encrypt
+Content-Type: application/json
+
+{
+  "algorithm": "pem",
+  "data": "hello world",
+  "pem": "-----BEGIN PUBLIC KEY-----\n<PASTE_PUBLIC_KEY_BODY>\n-----END PUBLIC KEY-----"
+}
+
+### PEM (RSA-OAEP-SHA256) — decrypt with private key
+POST {{baseUrl}}/api/crypto/decrypt
+Content-Type: application/json
+
+{
+  "algorithm": "pem",
+  "data": "<paste-result-here>",
+  "pem": "-----BEGIN PRIVATE KEY-----\n<PASTE_PRIVATE_KEY_BODY>\n-----END PRIVATE KEY-----"
+}

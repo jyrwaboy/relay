@@ -31,8 +31,30 @@ Server listens on `PORT` (default `3000`).
 | GET / POST | `/api/hop-targets` | List / register proxy targets `{ alias, baseUrl }` |
 | DELETE | `/api/hop-targets/:alias` | Remove a proxy target |
 | ANY + OPTIONS | `/api/hop/:alias/*` | Forward request to the registered target (streamed) |
+| POST | `/api/crypto/encrypt` | Encrypt body `data` with `key`/`pem`; returns `{ algorithm, result }` |
+| POST | `/api/crypto/decrypt` | Decrypt body `data` with `key`/`pem`; returns `{ algorithm, result }` |
 
 Errors use `{ error, message, success: false }` with the real HTTP status.
+## Crypto
+
+Stateless encrypt/decrypt (no persistence, no logging of key/plaintext).
+
+Request body (symmetric: `aes-256-gcm`, `aes-256-cbc`, `fernet`):
+`{ "algorithm": "<name>", "data": "<string>", "key": "<key>" }`
+
+Request body (PEM RSA-OAEP): `{ "algorithm": "pem", "data": "<string>", "pem": "<PEM text>" }`
+
+Response: `{ "algorithm": "<name>", "result": "<string>" }`. For decrypt, pass the encrypt `result` as `data`.
+
+| Algorithm | Key / PEM | `result` format | Notes |
+|---|---|---|---|
+| `aes-256-gcm` | `key`: 32-byte key as 64-char hex or base64 (auto-detected) | base64(`iv[12] ‖ authTag[16] ‖ ciphertext`) | random IV per encrypt, AEAD |
+| `aes-256-cbc` | same 32-byte key rules | base64(`iv[16] ‖ ciphertext`) | random IV, PKCS#7 (unauthenticated) |
+| `fernet` | `key`: standard url-safe base64 32-byte Fernet key | Fernet token string | `ttl: 0` (no expiry check) |
+| `pem` | `pem`: public PEM to encrypt, private PEM to decrypt | base64 RSA ciphertext | RSA-OAEP-SHA256; 2048-bit key max plaintext 190 bytes |
+
+Invalid input/keys/ciphertext return `400` with the normal `{ error, message, success: false }` shape.
+
 
 ## Environment
 

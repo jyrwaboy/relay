@@ -37,7 +37,7 @@ describe("createApp integration", () => {
     expect(res.body).toEqual({ status: "ok", name: "test-http" });
   });
 
-  it("mounts health, logs, hop-targets, and echo", async () => {
+  it("mounts health, logs, hop-targets, echo, and crypto", async () => {
     const app = createApp();
     const health = await request(app).get("/api/health");
     expect(health.status).toBe(200);
@@ -54,6 +54,10 @@ describe("createApp integration", () => {
     const echo = await request(app).get("/api/echo");
     expect(echo.status).toBe(200);
     expect(echo.body).toEqual({});
+
+    const crypto = await request(app).post("/api/crypto/encrypt").send({});
+    expect(crypto.status).toBe(400);
+    expect(crypto.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("round-trips an echo registration and lookup", async () => {

@@ -21,7 +21,12 @@ function fromBodyParser(error: unknown): AppError | undefined {
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   const normalized = fromBodyParser(error) ?? normalizeUnknownError(error);
   if (normalized.statusCode >= 500) {
-    console.error("[error]", normalized.code, error.message);
+    console.error(
+      "[error]",
+      normalized.code,
+      normalized.message,
+      error.message,
+    );
   }
   res.status(normalized.statusCode).json({
     error: normalized,
