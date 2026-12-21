@@ -21,7 +21,7 @@ hopTargetsRouter.get("/", hopeAuthMiddleware, list);
 
 hopTargetsRouter.post(
   "/",
-  hopeAuthMiddleware,
+  // hopeAuthMiddleware,
   validateBody(HopTargetSchema),
   create,
 );
